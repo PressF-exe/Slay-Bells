@@ -12,6 +12,9 @@ public class ButtonWobble : MonoBehaviour, IPointerDownHandler
     public AudioSource audioSource;
     public AudioClip clickSound;
 
+    [Header("Переход")]
+    public SceneLoader sceneLoader;
+
     private Quaternion startRot;
     private Coroutine wobbleCoroutine;
 
@@ -62,5 +65,10 @@ public class ButtonWobble : MonoBehaviour, IPointerDownHandler
 
         transform.localRotation = startRot;
         wobbleCoroutine = null;
+
+        if (sceneLoader != null)
+        {
+            sceneLoader.DoAction();
+        }
     }
 }
