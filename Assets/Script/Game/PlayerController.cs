@@ -5,6 +5,8 @@ using UnityEngine;
 public class PlayerController : MonoBehaviour
 {
     public float moveSpeed = 5.0f;
+    public float runSpeed = 8.0f; // скорость при беге на Shift
+
     private CharacterController controller;
 
     private void Start()
@@ -16,7 +18,6 @@ public class PlayerController : MonoBehaviour
 
     private void Update()
     {
-        // Движение только по WASD — стрелки заняты переключением слотов инвентаря
         float horizontalInput = 0f;
         float verticalInput = 0f;
 
@@ -27,8 +28,10 @@ public class PlayerController : MonoBehaviour
 
         Vector3 moveDirection = transform.forward * verticalInput + transform.right * horizontalInput;
 
+        float currentSpeed = Input.GetKey(KeyCode.LeftShift) ? runSpeed : moveSpeed;
+
         moveDirection.y -= 9.81f * Time.deltaTime;
 
-        controller.Move(moveDirection * moveSpeed * Time.deltaTime);
+        controller.Move(moveDirection * currentSpeed * Time.deltaTime);
     }
 }

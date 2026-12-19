@@ -4,10 +4,10 @@ public class HandsAnimator : MonoBehaviour
 {
     public Animator leftHandAnimator;
     public Animator rightHandAnimator;
+    public float runAnimSpeed = 1.5f;
 
     void Update()
     {
-        // Движение только по WASD (стрелки заняты инвентарём)
         float h = 0f;
         float v = 0f;
 
@@ -18,11 +18,19 @@ public class HandsAnimator : MonoBehaviour
 
         bool isMoving = Mathf.Abs(h) > 0.01f || Mathf.Abs(v) > 0.01f;
 
+        float animSpeed = Input.GetKey(KeyCode.LeftShift) ? runAnimSpeed : 1f;
+
         if (leftHandAnimator != null)
+        {
             leftHandAnimator.SetBool("IsWalking", isMoving);
+            leftHandAnimator.speed = animSpeed;
+        }
 
         if (rightHandAnimator != null)
+        {
             rightHandAnimator.SetBool("IsWalking", isMoving);
+            rightHandAnimator.speed = animSpeed;
+        }
     }
 
     public void PlayRightTake()
