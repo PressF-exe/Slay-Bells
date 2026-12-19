@@ -16,8 +16,14 @@ public class PlayerController : MonoBehaviour
 
     private void Update()
     {
-        float horizontalInput = Input.GetAxis("Horizontal");
-        float verticalInput = Input.GetAxis("Vertical");
+        // Движение только по WASD — стрелки заняты переключением слотов инвентаря
+        float horizontalInput = 0f;
+        float verticalInput = 0f;
+
+        if (Input.GetKey(KeyCode.A)) horizontalInput = -1f;
+        if (Input.GetKey(KeyCode.D)) horizontalInput = 1f;
+        if (Input.GetKey(KeyCode.W)) verticalInput = 1f;
+        if (Input.GetKey(KeyCode.S)) verticalInput = -1f;
 
         Vector3 moveDirection = transform.forward * verticalInput + transform.right * horizontalInput;
 
