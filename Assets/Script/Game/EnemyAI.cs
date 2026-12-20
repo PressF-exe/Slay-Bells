@@ -35,6 +35,9 @@ public class EnemyAI : MonoBehaviour
     private float stateTimer = 0f;
     private Vector3 currentDir;
 
+    private bool hasNoiseTarget = false;
+    private Vector3 noiseTarget;
+
     public EnemyState CurrentState => state;
 
     void Start()
@@ -63,11 +66,13 @@ public class EnemyAI : MonoBehaviour
                     lastKnownPosition = seenPos;
                     state = EnemyState.Chase;
                 }
-                else if (CanHearPlayer())
+                else if (hasNoiseTarget)
                 {
-                    lastKnownPosition = player.position;
+                    // Сначала идём на шум предмета
+                    lastKnownPosition = noiseTarget;
+                    hasNoiseTarget = false;
                     state = EnemyState.Suspicious;
-                    stateTimer = 2f;
+                    stateTimer = 3f;
                 }
                 else
                 {
@@ -78,7 +83,10 @@ public class EnemyAI : MonoBehaviour
             case EnemyState.Suspicious:
                 MoveTo(lastKnownPosition, patrolSpeed);
                 stateTimer -= Time.deltaTime;
-                if (canSee) state = EnemyState.Chase;
+                if (canSee)
+                {
+                    state = EnemyState.Chase;
+                }
                 else if (stateTimer <= 0f || Vector3.Distance(transform.position, lastKnownPosition) < 1.5f)
                 {
                     state = EnemyState.Search;
@@ -118,6 +126,27 @@ public class EnemyAI : MonoBehaviour
         }
     }
 
+    public void HearNoise(Vector3 noisePosition)
+    {
+        if (state == EnemyState.Chase) return;
+
+        hasNoiseTarget = true;
+        noiseTarget = noisePosition;
+
+        if (state == EnemyState.Patrol)
+        {
+            state = EnemyState.Suspicious;
+            lastKnownPosition = noisePosition;
+            stateTimer = 3f;
+        }
+        else if (state == EnemyState.Search)
+        {
+            state = EnemyState.Suspicious;
+            lastKnownPosition = noisePosition;
+            stateTimer = 3f;
+        }
+    }
+
     bool CanSeePlayer(out Vector3 seenPos)
     {
         seenPos = Vector3.zero;
@@ -144,13 +173,11 @@ public class EnemyAI : MonoBehaviour
 
     bool CanHearPlayer()
     {
-        float dist = Vector3.Distance(transform.position, player.position);
-        if (dist > hearDistance) return false;
-
         bool running = Input.GetKey(KeyCode.LeftShift);
-        if (running) return dist < hearDistance * 1.8f;
+        if (!running) return false;
 
-        return true;
+        float dist = Vector3.Distance(transform.position, player.position);
+        return dist < hearDistance * 1.8f;
     }
 
     void Patrol()

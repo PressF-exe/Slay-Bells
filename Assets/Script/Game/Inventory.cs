@@ -149,7 +149,12 @@ public class Inventory : MonoBehaviour
         }
 
         if (itemObject != null)
+        {
+            NoiseSource noise = itemObject.GetComponent<NoiseSource>();
+            if (noise != null) noise.enabled = false;
+
             itemObject.SetActive(false);
+        }
 
         if (slot == 1 && rightHandAnimator != null)
             rightHandAnimator.ResetTrigger("Take");
@@ -190,6 +195,9 @@ public class Inventory : MonoBehaviour
                 if (player != null)
                     rb.AddForce(player.forward * dropForce, ForceMode.Impulse);
             }
+
+            NoiseSource noise = dropped.GetComponent<NoiseSource>();
+            if (noise != null) noise.enabled = true;
         }
 
         items[slot] = "";
