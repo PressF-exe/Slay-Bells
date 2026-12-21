@@ -1,196 +1,521 @@
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.AI;
 
 public enum EnemyState
 {
     Patrol,
     Suspicious,
     Chase,
-    Search
+    Search,
+    ReturnItem
 }
 
+[RequireComponent(typeof(NavMeshAgent))]
 public class EnemyAI : MonoBehaviour
 {
-    [Header("Ссылки")]
+    private static readonly float[] SearchAngles = { 0f, 60f, -60f, 120f, -120f };
+    private static readonly float[] PatrolAngles = { 0f, 15f, -15f, 35f, -35f, 60f, -60f, 90f, -90f, 135f, -135f, 180f };
+
     public Transform player;
     public Animator animator;
 
-    [Header("Зрение")]
+    [Header("Зрение и слух")]
     public float viewDistance = 12f;
     public float viewAngle = 70f;
     public float hearDistance = 4f;
-    public LayerMask obstacleMask;
+    public LayerMask obstacleMask = 1;
 
     [Header("Движение")]
     public float patrolSpeed = 2f;
     public float chaseSpeed = 4f;
     public float turnSpeed = 5f;
     public float stopDistance = 2f;
+    public float wanderRadius = 6f;
 
-    [Header("Патруль")]
-    public Transform[] patrolPoints;
-
-    private EnemyState state = EnemyState.Patrol;
-    private int patrolIndex = 0;
-    private Vector3 lastKnownPosition;
-    private float stateTimer = 0f;
-    private Vector3 currentDir;
-
+    private EnemyState state;
+    private NavMeshAgent agent;
+    private NavMeshPath path;
     private PlayerController playerController;
+    private ItemPickup[] roomItems;
+    private ItemPickup returnItem;
+    private bool carryingItem;
+    private Vector3 lastKnownPosition;
+    private Vector3 observedDirection;
+    private float lastSightTime = float.NegativeInfinity;
+    private float playerTrailUntil;
+    private float nextFootstep;
+    private float listenUntil;
+    private Vector3 searchDestination;
+    private Vector3 searchDirection;
+    private readonly List<Vector3> checkedSearchPoints = new List<Vector3>();
+    private float lookUntil;
+    private bool searchHurry;
+    private bool walkingPatrol;
+    private Vector3 patrolDestination;
+    private Vector3 previousPatrolStart;
+    private Vector3 progressPosition;
+    private float lastPatrolProgress;
+    private float chaseBurstUntil;
+    private float stateUntil;
+    private float nextDecision;
+    private float nextItemScan;
 
     public EnemyState CurrentState => state;
 
-    void Start()
+    private void Start()
     {
-        if (animator == null) animator = GetComponent<Animator>();
-        currentDir = transform.forward;
         if (player == null)
-        {
-            GameObject p = GameObject.FindGameObjectWithTag("Player");
-            if (p != null) player = p.transform;
-        }
-        if (obstacleMask == 0)
-            obstacleMask = LayerMask.GetMask("Default");
+            player = GameObject.FindGameObjectWithTag("Player")?.transform;
         if (player != null)
             playerController = player.GetComponent<PlayerController>();
+        roomItems = FindObjectsByType<ItemPickup>();
+        agent = GetComponent<NavMeshAgent>();
+        agent.updateRotation = false;
+        if (TryGetComponent(out CapsuleCollider body))
+            agent.radius = body.radius;
+        path = new NavMeshPath();
+
+        Vector3 spawn = transform.position;
+        if (Physics.Raycast(spawn + Vector3.up * .5f, Vector3.down, out RaycastHit floor, 3f,
+            obstacleMask, QueryTriggerInteraction.Ignore))
+            spawn = floor.point;
+
+        if (NavMesh.SamplePosition(spawn, out NavMeshHit start, 1.5f, agent.areaMask)
+            && !Physics.Linecast(spawn + Vector3.up * .4f, start.position + Vector3.up * .4f,
+                obstacleMask, QueryTriggerInteraction.Ignore))
+        {
+            transform.position = start.position;
+            agent.enabled = true;
+        }
+        else
+        {
+            Debug.LogWarning("Враг не может начать движение: рядом с точкой появления нет доступного пола на NavMesh.", this);
+        }
     }
 
-    void Update()
+    private void Update()
     {
-        if (player == null) return;
+        if (!agent.isOnNavMesh) return;
 
-        bool canSee = CanSeePlayer(out Vector3 seenPos);
-        if (canSee)
+        if (CanSeePlayer())
         {
-            lastKnownPosition = seenPos;
-            state = EnemyState.Chase;
+            Vector3 movement = player.position - lastKnownPosition;
+            movement.y = 0f;
+            if (Time.time - lastSightTime <= .6f && movement.sqrMagnitude > .0001f)
+                observedDirection = movement.normalized;
+            else if (Time.time - lastSightTime > .6f)
+                observedDirection = Vector3.zero;
+
+            lastKnownPosition = player.position;
+            lastSightTime = Time.time;
+            playerTrailUntil = Time.time + 6f;
+            EnterState(EnemyState.Chase);
         }
-        else if (CanHearPlayer())
+        else if (state == EnemyState.Chase)
         {
-            HearNoise(player.position);
+            if (Time.time - lastSightTime > .45f)
+                EnterState(EnemyState.Search, 15f);
+        }
+        else if (Time.time >= nextFootstep && CanHearFootsteps())
+        {
+            nextFootstep = Time.time + .3f;
+            ReactToNoise(player.position, true);
         }
 
         switch (state)
         {
             case EnemyState.Patrol:
-                Patrol();
+                Wander();
                 break;
-
-            case EnemyState.Suspicious:
-                stateTimer -= Time.deltaTime;
-                if (MoveTo(lastKnownPosition, patrolSpeed, 1f) || stateTimer <= 0f)
-                {
-                    state = EnemyState.Search;
-                    stateTimer = 4f;
-                }
-                break;
-
             case EnemyState.Chase:
-                if (!canSee)
-                {
-                    state = EnemyState.Search;
-                    stateTimer = 5f;
-                }
-                MoveTo(lastKnownPosition, chaseSpeed, stopDistance);
+                float speed = Time.time < chaseBurstUntil ? chaseSpeed * 1.15f : chaseSpeed;
+                Pursue(lastKnownPosition, speed, stopDistance);
                 break;
-
+            case EnemyState.Suspicious:
+                if (Time.time < listenUntil)
+                    Face(lastKnownPosition - transform.position);
+                else
+                    Pursue(lastKnownPosition, patrolSpeed, 1f);
+                if (Time.time >= stateUntil || Reached(lastKnownPosition, 1f))
+                    EnterState(EnemyState.Search, 15f);
+                break;
             case EnemyState.Search:
-                MoveTo(lastKnownPosition, patrolSpeed, 1f);
-                stateTimer -= Time.deltaTime;
-                if (stateTimer <= 0f) state = EnemyState.Patrol;
+                SearchArea();
+                break;
+            case EnemyState.ReturnItem:
+                ReturnMisplacedItem();
                 break;
         }
 
-        if (animator != null)
+        Vector3 heading = agent.velocity;
+        if (heading.sqrMagnitude < .04f)
+            heading = agent.desiredVelocity;
+        heading.y = 0f;
+        if (heading.sqrMagnitude > .01f)
+            Face(heading);
+        else if (state == EnemyState.Chase)
+            Face(lastKnownPosition - transform.position);
+
+        if (animator != null && player != null)
         {
             Vector3 toPlayer = player.position - transform.position;
             toPlayer.y = 0f;
-            animator.SetBool("IsFront", Vector3.Dot(toPlayer, currentDir) > 0f);
+            animator.SetBool("IsFront", Vector3.Dot(toPlayer, transform.forward) > 0f);
+            animator.speed = Mathf.Clamp(agent.velocity.magnitude / Mathf.Max(.1f, patrolSpeed), 0f, 1.8f);
         }
     }
 
-    void LateUpdate()
+    private void LateUpdate()
     {
         Camera camera = Camera.main;
-        if (animator != null && camera != null)
-            animator.transform.rotation = camera.transform.rotation;
+        if (animator == null || camera == null) return;
+
+        Vector3 forward = camera.transform.forward;
+        forward.y = 0f;
+        if (forward.sqrMagnitude > .01f)
+            animator.transform.rotation = Quaternion.LookRotation(forward);
+    }
+
+    private void OnDisable()
+    {
+        ReleaseItem();
     }
 
     public void HearNoise(Vector3 noisePosition)
     {
-        if (!isActiveAndEnabled || state == EnemyState.Chase) return;
-
-        state = EnemyState.Suspicious;
-        lastKnownPosition = noisePosition;
-        stateTimer = 3f;
+        ReactToNoise(noisePosition, false);
     }
 
-    bool CanSeePlayer(out Vector3 seenPos)
+    private void ReactToNoise(Vector3 noisePosition, bool footsteps)
     {
-        seenPos = Vector3.zero;
+        if (!isActiveAndEnabled || agent == null || !agent.isOnNavMesh || state == EnemyState.Chase)
+            return;
 
-        Vector3 eyePos = transform.position + Vector3.up * 1.5f;
-        Vector3 playerPos = player.position + Vector3.up * 1.5f;
-        Vector3 toPlayer = playerPos - eyePos;
+        bool followingPlayer = Time.time < playerTrailUntil;
+        if (!footsteps && followingPlayer) return;
 
-        float dist = toPlayer.magnitude;
-        if (dist > viewDistance) return false;
+        if (footsteps)
+            playerTrailUntil = Time.time + 5f;
 
-        float angle = Vector3.Angle(currentDir, toPlayer.normalized);
-        if (angle > viewAngle) return false;
+        Vector3 movement = noisePosition - lastKnownPosition;
+        if ((state == EnemyState.Suspicious || state == EnemyState.Search)
+            && movement.sqrMagnitude < 1f && (!footsteps || followingPlayer))
+            return;
 
-        if (Physics.Raycast(eyePos, toPlayer.normalized, out RaycastHit hit, dist, obstacleMask))
+        movement.y = 0f;
+        observedDirection = footsteps && followingPlayer ? movement.normalized : Vector3.zero;
+        lastKnownPosition = noisePosition;
+        if (state != EnemyState.Suspicious)
+            listenUntil = Time.time + (footsteps ? .12f : .45f);
+        EnterState(EnemyState.Suspicious, 3f);
+    }
+
+    private bool CanHearFootsteps()
+    {
+        if (playerController == null || !playerController.gameObject.activeInHierarchy || !playerController.IsRunning)
+            return false;
+
+        float distance = Vector3.Distance(transform.position, player.position);
+        if (distance > hearDistance * 1.8f) return false;
+
+        return distance < hearDistance || !Physics.Linecast(transform.position + Vector3.up,
+            player.position, obstacleMask, QueryTriggerInteraction.Ignore);
+    }
+
+    private bool CanSeePlayer()
+    {
+        if (player == null || !player.gameObject.activeInHierarchy) return false;
+
+        float angle = Time.time - lastSightTime <= .6f ? viewAngle + 30f : viewAngle;
+        return CanSee(player.position + Vector3.up * .5f, angle) || CanSee(player.position, angle);
+    }
+
+    private bool CanSee(Vector3 target, float angle)
+    {
+        Vector3 eye = transform.position + Vector3.up * 1.9f;
+        Vector3 direction = target - eye;
+        Vector3 horizontal = new Vector3(direction.x, 0f, direction.z);
+        return direction.sqrMagnitude <= viewDistance * viewDistance
+            && Vector3.Angle(transform.forward, horizontal) <= angle
+            && !Physics.Linecast(eye, target, obstacleMask, QueryTriggerInteraction.Ignore);
+    }
+
+    private void EnterState(EnemyState next, float duration = 0f)
+    {
+        stateUntil = Time.time + duration;
+        if (state == next) return;
+
+        if (state == EnemyState.ReturnItem)
+            ReleaseItem();
+        searchHurry = state == EnemyState.Chase;
+        state = next;
+        walkingPatrol = false;
+        nextDecision = 0f;
+        agent.ResetPath();
+        if (next == EnemyState.Chase)
+            chaseBurstUntil = Time.time + .8f;
+        if (next == EnemyState.Search)
         {
-            if (hit.transform != player) return false;
+            searchDestination = lastKnownPosition;
+            searchDirection = observedDirection.sqrMagnitude > .01f ? observedDirection : transform.forward;
+            checkedSearchPoints.Clear();
+            checkedSearchPoints.Add(lastKnownPosition);
+            lookUntil = 0f;
+        }
+    }
+
+    private bool Arrived => agent.hasPath && !agent.pathPending
+        && agent.remainingDistance <= agent.stoppingDistance + .15f;
+
+    private bool TryGoTo(Vector3 target, float speed, float stoppingDistance)
+    {
+        if (!NavMesh.SamplePosition(target, out NavMeshHit hit, 1.5f, agent.areaMask))
+            return false;
+
+        agent.speed = speed;
+        agent.stoppingDistance = stoppingDistance;
+        if (agent.hasPath && !agent.isPathStale && agent.pathStatus == NavMeshPathStatus.PathComplete
+            && (agent.destination - hit.position).sqrMagnitude < .04f)
+            return true;
+
+        if (!agent.CalculatePath(hit.position, path) || path.status != NavMeshPathStatus.PathComplete)
+            return false;
+
+        return agent.SetPath(path);
+    }
+
+    private void Pursue(Vector3 target, float speed, float stoppingDistance)
+    {
+        if (Time.time < nextDecision) return;
+        nextDecision = Time.time + .25f;
+
+        if (Reached(target, stoppingDistance))
+            agent.ResetPath();
+        else if (!TryGoTo(target, speed, .05f))
+            agent.ResetPath();
+    }
+
+    private void SearchArea()
+    {
+        if (Time.time >= stateUntil)
+        {
+            EnterState(EnemyState.Patrol);
+            return;
         }
 
-        seenPos = player.position;
+        if (Reached(searchDestination, .85f) || Arrived)
+        {
+            if (lookUntil == 0f)
+            {
+                agent.ResetPath();
+                lookUntil = Time.time + .85f;
+            }
+
+            if (Time.time < lookUntil)
+            {
+                float angle = lookUntil - Time.time > .45f ? 55f : -40f;
+                Face(Quaternion.Euler(0f, angle, 0f) * searchDirection);
+                return;
+            }
+        }
+        else
+        {
+            if (Time.time < nextDecision) return;
+            nextDecision = Time.time + .25f;
+            float speed = searchHurry && checkedSearchPoints.Count == 1
+                ? (chaseSpeed + patrolSpeed) * .5f : patrolSpeed;
+            if (TryGoTo(searchDestination, speed, .25f)) return;
+        }
+
+        if (PickSearchDestination())
+        {
+            lookUntil = 0f;
+            return;
+        }
+        EnterState(EnemyState.Patrol);
+    }
+
+    private bool PickSearchDestination()
+    {
+        if (checkedSearchPoints.Count >= 5) return false;
+
+        Vector3 destination = default;
+        float bestScore = float.NegativeInfinity;
+        foreach (float angle in SearchAngles)
+        {
+            Vector3 direction = Quaternion.Euler(0f, angle, 0f) * searchDirection;
+            float radius = searchHurry ? 3.5f : 2.5f;
+            Vector3 candidate = lastKnownPosition + direction * radius;
+            if (!NavMesh.SamplePosition(candidate, out NavMeshHit hit, 1.3f, agent.areaMask)
+                || Mathf.Abs(hit.position.y - lastKnownPosition.y) > 1.75f
+                || Reached(hit.position, 1.25f)
+                || checkedSearchPoints.Exists(point => (point - hit.position).sqrMagnitude < 2.25f)
+                || !agent.CalculatePath(hit.position, path) || path.status != NavMeshPathStatus.PathComplete)
+                continue;
+
+            float length = 0f;
+            Vector3 previous = transform.position;
+            foreach (Vector3 corner in path.corners)
+            {
+                length += Vector3.Distance(previous, corner);
+                previous = corner;
+            }
+
+            float lead = Vector3.Dot(direction, searchDirection) * (searchHurry ? 4f : 1f);
+            float score = lead - length * .35f;
+            if (score <= bestScore) continue;
+
+            bestScore = score;
+            destination = hit.position;
+        }
+
+        if (float.IsNegativeInfinity(bestScore) || !TryGoTo(destination, patrolSpeed, .25f))
+            return false;
+
+        checkedSearchPoints.Add(destination);
+        searchDestination = destination;
         return true;
     }
 
-    bool CanHearPlayer()
+    private void Face(Vector3 direction)
     {
-        return playerController != null && playerController.IsRunning
-            && Vector3.Distance(transform.position, player.position) < hearDistance * 1.8f;
+        direction.y = 0f;
+        if (direction.sqrMagnitude > .01f)
+            transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(direction),
+                turnSpeed * Time.deltaTime);
     }
 
-    void Patrol()
+    private void Wander()
     {
-        if (patrolPoints == null || patrolPoints.Length == 0) return;
-
-        Transform target = patrolPoints[patrolIndex];
-        if (target == null || MoveTo(target.position, patrolSpeed, 1.5f))
+        if (Time.time >= nextItemScan)
         {
-            patrolIndex = (patrolIndex + 1) % patrolPoints.Length;
+            nextItemScan = Time.time + .4f;
+            foreach (ItemPickup item in roomItems)
+            {
+                if (item == null || !item.CanBeReturned || !CanSee(item.transform.position, viewAngle))
+                    continue;
+
+                EnterState(EnemyState.ReturnItem, 12f);
+                if (TryGoTo(item.transform.position, patrolSpeed, .05f))
+                {
+                    returnItem = item;
+                    return;
+                }
+                EnterState(EnemyState.Patrol);
+            }
         }
 
+        if (walkingPatrol)
+        {
+            if ((transform.position - progressPosition).sqrMagnitude >= .04f)
+            {
+                progressPosition = transform.position;
+                lastPatrolProgress = Time.time;
+            }
+
+            bool arrived = Reached(patrolDestination, .3f) || Arrived;
+            if (!arrived && agent.hasPath && agent.pathStatus == NavMeshPathStatus.PathComplete
+                && Time.time - lastPatrolProgress < 1.25f)
+            {
+                agent.speed = patrolSpeed * Mathf.Lerp(.88f, 1.08f, .5f + .5f * Mathf.Sin(Time.time * 2.4f));
+                return;
+            }
+
+            walkingPatrol = false;
+            agent.ResetPath();
+            nextDecision = arrived ? Time.time + Random.Range(.2f, .55f) : Time.time;
+        }
+
+        if (Time.time < nextDecision) return;
+
+        nextDecision = Time.time + .35f;
+        Vector3 position = transform.position;
+        float bestScore = float.NegativeInfinity;
+        Vector3 destination = position;
+        foreach (float angle in PatrolAngles)
+        {
+            Vector3 direction = Quaternion.Euler(0f, angle, 0f) * transform.forward;
+            Vector3 far = position + direction * wanderRadius;
+            ConsiderPatrolPoint(far, position, ref destination, ref bestScore);
+            ConsiderPatrolPoint(position + direction * (wanderRadius * .5f), position, ref destination, ref bestScore);
+            if (agent.Raycast(far, out NavMeshHit edge))
+                ConsiderPatrolPoint(edge.position - direction * .15f, position, ref destination, ref bestScore);
+        }
+
+        if (float.IsNegativeInfinity(bestScore) || !TryGoTo(destination, patrolSpeed, .15f))
+            return;
+
+        walkingPatrol = true;
+        patrolDestination = agent.destination;
+        previousPatrolStart = progressPosition = position;
+        lastPatrolProgress = Time.time;
     }
 
-    bool MoveTo(Vector3 target, float speed, float arrivalDistance)
+    private void ConsiderPatrolPoint(Vector3 candidate, Vector3 origin, ref Vector3 destination, ref float bestScore)
     {
-        Vector3 dir = target - transform.position;
-        dir.y = 0f;
-        float distance = dir.magnitude;
-        if (distance <= arrivalDistance) return true;
+        if (!NavMesh.SamplePosition(candidate, out NavMeshHit hit, .7f, agent.areaMask))
+            return;
 
-        Vector3 desired = dir.normalized;
+        Vector3 offset = hit.position - origin;
+        if (offset.sqrMagnitude < .64f) return;
 
-        if (Physics.SphereCast(transform.position + Vector3.up * 1f, 0.5f, desired,
-                               out RaycastHit hit, 2f, obstacleMask))
+        float forwardBias = Vector3.Dot(offset.normalized, transform.forward) * .8f;
+        float backtrackPenalty = (hit.position - previousPatrolStart).sqrMagnitude < 2.25f ? 2f : 0f;
+        float score = offset.magnitude + forwardBias - backtrackPenalty + Random.Range(0f, .4f);
+        if (score <= bestScore || !agent.CalculatePath(hit.position, path)
+            || path.status != NavMeshPathStatus.PathComplete)
+            return;
+
+        bestScore = score;
+        destination = hit.position;
+    }
+
+    private void ReturnMisplacedItem()
+    {
+        if (returnItem == null || Time.time >= stateUntil || (!carryingItem && !returnItem.CanBeReturned))
         {
-            Vector3 left = Quaternion.Euler(0, -45, 0) * desired;
-            Vector3 right = Quaternion.Euler(0, 45, 0) * desired;
-
-            bool leftBlocked = Physics.SphereCast(transform.position + Vector3.up * 1f, 0.5f, left, out _, 2f, obstacleMask);
-            bool rightBlocked = Physics.SphereCast(transform.position + Vector3.up * 1f, 0.5f, right, out _, 2f, obstacleMask);
-
-            if (!leftBlocked) desired = left;
-            else if (!rightBlocked) desired = right;
-            else return false;
+            EnterState(EnemyState.Patrol);
+            return;
         }
 
-        currentDir = Vector3.Slerp(currentDir, desired, turnSpeed * Time.deltaTime);
-        transform.position += currentDir.normalized * Mathf.Min(speed * Time.deltaTime, distance);
+        Vector3 target = carryingItem ? returnItem.HomePosition : returnItem.transform.position;
+        if (Reached(target, 1.1f))
+        {
+            if (carryingItem)
+            {
+                returnItem.RestoreHome();
+                returnItem = null;
+                EnterState(EnemyState.Patrol);
+            }
+            else if (returnItem.TryCarry(transform))
+            {
+                carryingItem = true;
+                nextDecision = 0f;
+            }
+            return;
+        }
 
-        return false;
+        if (Time.time < nextDecision) return;
+        nextDecision = Time.time + .35f;
+        if (!TryGoTo(target, patrolSpeed, .05f))
+            EnterState(EnemyState.Patrol);
+    }
+
+    private bool Reached(Vector3 target, float distance)
+    {
+        Vector3 offset = target - transform.position;
+        var targetAtBodyHeight = new Vector3(target.x, transform.position.y + .5f, target.z);
+        return Mathf.Abs(offset.y) <= 1.5f && offset.x * offset.x + offset.z * offset.z <= distance * distance
+            && !Physics.Linecast(transform.position + Vector3.up * .5f, targetAtBodyHeight,
+                obstacleMask, QueryTriggerInteraction.Ignore);
+    }
+
+    private void ReleaseItem()
+    {
+        if (carryingItem && returnItem != null)
+            returnItem.DropFromEnemy();
+        carryingItem = false;
+        returnItem = null;
     }
 }

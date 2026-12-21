@@ -7,12 +7,14 @@ public class PlayerController : MonoBehaviour
     public float runSpeed = 8.0f; // скорость при беге на Shift
 
     private CharacterController controller;
+    private Vector3 spawnPosition;
     private float verticalSpeed;
     public bool IsRunning { get; private set; }
 
     private void Start()
     {
         controller = GetComponent<CharacterController>();
+        spawnPosition = transform.position;
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
     }
@@ -39,7 +41,19 @@ public class PlayerController : MonoBehaviour
         verticalSpeed = controller.isGrounded ? -2f : verticalSpeed - 9.81f * deltaTime;
         velocity.y = verticalSpeed;
         Vector3 previousPosition = transform.position;
-        controller.Move(velocity * deltaTime);
+        CollisionFlags collision = controller.Move(velocity * deltaTime);
+        if ((collision & CollisionFlags.Below) != 0)
+            verticalSpeed = -2f;
+
+        if (transform.position.y < spawnPosition.y - 5f)
+        {
+            controller.enabled = false;
+            transform.position = spawnPosition;
+            controller.enabled = true;
+            verticalSpeed = 0f;
+            IsRunning = false;
+            return;
+        }
         Vector3 displacement = transform.position - previousPosition;
         displacement.y = 0f;
         IsRunning = wantsToRun && input.sqrMagnitude > 0f && displacement.sqrMagnitude > 0.000001f;

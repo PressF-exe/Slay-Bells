@@ -94,20 +94,17 @@ public class Inventory : MonoBehaviour
     {
         if (isBusy) return false;
 
-        if (string.IsNullOrEmpty(items[1]))
+        int slot = string.IsNullOrEmpty(items[1]) ? 1 : 0;
+        if (!string.IsNullOrEmpty(items[slot]))
         {
-            StartCoroutine(TakeItemCoroutine(1, itemName, sprite, itemObject));
-            return true;
+            Debug.Log("Обе руки заняты! Нажми G, чтобы выбросить предмет.");
+            return false;
         }
 
-        if (string.IsNullOrEmpty(items[0]))
-        {
-            StartCoroutine(TakeItemCoroutine(0, itemName, sprite, itemObject));
-            return true;
-        }
-
-        Debug.Log("Обе руки заняты! Нажми G, чтобы выбросить предмет.");
-        return false;
+        if (itemObject != null && itemObject.TryGetComponent(out ItemPickup pickup) && !pickup.TryReserve())
+            return false;
+        StartCoroutine(TakeItemCoroutine(slot, itemName, sprite, itemObject));
+        return true;
     }
 
     IEnumerator TakeItemCoroutine(int slot, string itemName, Sprite sprite, GameObject itemObject)
@@ -177,12 +174,18 @@ public class Inventory : MonoBehaviour
         if (itemPrefabs[slot] != null)
         {
             GameObject dropped = itemPrefabs[slot];
+            float distance = dropDistance;
+            if (player != null && Physics.SphereCast(player.position, .4f, player.forward, out RaycastHit wall,
+                dropDistance, LayerMask.GetMask("Default"), QueryTriggerInteraction.Ignore))
+                distance = Mathf.Max(0f, wall.distance - .05f);
             Vector3 pos = player != null
-                ? player.position + player.forward * dropDistance
+                ? player.position + player.forward * distance
                 : Vector3.zero;
 
             dropped.transform.position = pos;
             dropped.SetActive(true);
+            if (dropped.TryGetComponent(out ItemPickup pickup))
+                pickup.ReleaseReservation();
 
             Rigidbody rb = dropped.GetComponent<Rigidbody>();
             if (rb != null)
