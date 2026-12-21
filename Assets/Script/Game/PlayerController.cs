@@ -1,13 +1,14 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 
+[RequireComponent(typeof(CharacterController))]
 public class PlayerController : MonoBehaviour
 {
     public float moveSpeed = 5.0f;
     public float runSpeed = 8.0f; // скорость при беге на Shift
 
     private CharacterController controller;
+    private float verticalSpeed;
+    public bool IsRunning { get; private set; }
 
     private void Start()
     {
@@ -26,12 +27,21 @@ public class PlayerController : MonoBehaviour
         if (Input.GetKey(KeyCode.W)) verticalInput = 1f;
         if (Input.GetKey(KeyCode.S)) verticalInput = -1f;
 
-        Vector3 moveDirection = transform.forward * verticalInput + transform.right * horizontalInput;
+        Move(new Vector2(horizontalInput, verticalInput), Input.GetKey(KeyCode.LeftShift), Time.deltaTime);
+    }
 
-        float currentSpeed = Input.GetKey(KeyCode.LeftShift) ? runSpeed : moveSpeed;
+    private void Move(Vector2 input, bool wantsToRun, float deltaTime)
+    {
+        input = Vector2.ClampMagnitude(input, 1f);
+        Vector3 direction = transform.forward * input.y + transform.right * input.x;
+        Vector3 velocity = direction * (wantsToRun ? runSpeed : moveSpeed);
 
-        moveDirection.y -= 9.81f * Time.deltaTime;
-
-        controller.Move(moveDirection * currentSpeed * Time.deltaTime);
+        verticalSpeed = controller.isGrounded ? -2f : verticalSpeed - 9.81f * deltaTime;
+        velocity.y = verticalSpeed;
+        Vector3 previousPosition = transform.position;
+        controller.Move(velocity * deltaTime);
+        Vector3 displacement = transform.position - previousPosition;
+        displacement.y = 0f;
+        IsRunning = wantsToRun && input.sqrMagnitude > 0f && displacement.sqrMagnitude > 0.000001f;
     }
 }

@@ -197,7 +197,7 @@ public class Inventory : MonoBehaviour
             }
 
             NoiseSource noise = dropped.GetComponent<NoiseSource>();
-            if (noise != null) noise.enabled = true;
+            if (noise != null) noise.OnThrown();
         }
 
         items[slot] = "";

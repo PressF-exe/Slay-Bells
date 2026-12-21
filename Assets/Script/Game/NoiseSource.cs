@@ -1,5 +1,6 @@
 using UnityEngine;
 
+[RequireComponent(typeof(Rigidbody))]
 public class NoiseSource : MonoBehaviour
 {
     [Header("Шум")]
@@ -10,20 +11,21 @@ public class NoiseSource : MonoBehaviour
     private float timer = 0f;
     private Rigidbody rb;
 
-    void Start()
+    void Awake()
     {
         rb = GetComponent<Rigidbody>();
     }
 
-    void OnEnable()
+    public void OnThrown()
     {
-        MakeNoise();
+        enabled = true;
         timer = 0f;
+        MakeNoise();
     }
 
     void Update()
     {
-        if (rb != null && rb.linearVelocity.magnitude < minSpeedToNoise)
+        if (rb.linearVelocity.sqrMagnitude < minSpeedToNoise * minSpeedToNoise)
             return;
 
         timer += Time.deltaTime;
@@ -49,8 +51,8 @@ public class NoiseSource : MonoBehaviour
 
     void OnCollisionEnter(Collision collision)
     {
-        // При ударе о пол — громкий шум
-        MakeNoise();
+        if (isActiveAndEnabled && collision.relativeVelocity.sqrMagnitude >= minSpeedToNoise * minSpeedToNoise)
+            MakeNoise();
     }
 
     void OnDrawGizmosSelected()

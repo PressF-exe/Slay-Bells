@@ -35,14 +35,14 @@ public class EnemyAI : MonoBehaviour
     private float stateTimer = 0f;
     private Vector3 currentDir;
 
-    private bool hasNoiseTarget = false;
-    private Vector3 noiseTarget;
+    private PlayerController playerController;
 
     public EnemyState CurrentState => state;
 
     void Start()
     {
         if (animator == null) animator = GetComponent<Animator>();
+        currentDir = transform.forward;
         if (player == null)
         {
             GameObject p = GameObject.FindGameObjectWithTag("Player");
@@ -50,6 +50,8 @@ public class EnemyAI : MonoBehaviour
         }
         if (obstacleMask == 0)
             obstacleMask = LayerMask.GetMask("Default");
+        if (player != null)
+            playerController = player.GetComponent<PlayerController>();
     }
 
     void Update()
@@ -57,37 +59,25 @@ public class EnemyAI : MonoBehaviour
         if (player == null) return;
 
         bool canSee = CanSeePlayer(out Vector3 seenPos);
+        if (canSee)
+        {
+            lastKnownPosition = seenPos;
+            state = EnemyState.Chase;
+        }
+        else if (CanHearPlayer())
+        {
+            HearNoise(player.position);
+        }
 
         switch (state)
         {
             case EnemyState.Patrol:
-                if (canSee)
-                {
-                    lastKnownPosition = seenPos;
-                    state = EnemyState.Chase;
-                }
-                else if (hasNoiseTarget)
-                {
-                    // Сначала идём на шум предмета
-                    lastKnownPosition = noiseTarget;
-                    hasNoiseTarget = false;
-                    state = EnemyState.Suspicious;
-                    stateTimer = 3f;
-                }
-                else
-                {
-                    Patrol();
-                }
+                Patrol();
                 break;
 
             case EnemyState.Suspicious:
-                MoveTo(lastKnownPosition, patrolSpeed);
                 stateTimer -= Time.deltaTime;
-                if (canSee)
-                {
-                    state = EnemyState.Chase;
-                }
-                else if (stateTimer <= 0f || Vector3.Distance(transform.position, lastKnownPosition) < 1.5f)
+                if (MoveTo(lastKnownPosition, patrolSpeed, 1f) || stateTimer <= 0f)
                 {
                     state = EnemyState.Search;
                     stateTimer = 4f;
@@ -95,56 +85,43 @@ public class EnemyAI : MonoBehaviour
                 break;
 
             case EnemyState.Chase:
-                if (canSee) lastKnownPosition = seenPos;
-                else
+                if (!canSee)
                 {
                     state = EnemyState.Search;
                     stateTimer = 5f;
                 }
-                MoveTo(lastKnownPosition, chaseSpeed);
+                MoveTo(lastKnownPosition, chaseSpeed, stopDistance);
                 break;
 
             case EnemyState.Search:
-                MoveTo(lastKnownPosition, patrolSpeed);
+                MoveTo(lastKnownPosition, patrolSpeed, 1f);
                 stateTimer -= Time.deltaTime;
-                if (canSee) state = EnemyState.Chase;
-                else if (stateTimer <= 0f) state = EnemyState.Patrol;
+                if (stateTimer <= 0f) state = EnemyState.Patrol;
                 break;
         }
 
         if (animator != null)
         {
-            Vector3 fromPlayer = transform.position - player.position;
-            fromPlayer.y = 0f;
-
-            Vector3 moveDir = currentDir.sqrMagnitude > 0.01f ? currentDir : transform.forward;
-            moveDir.y = 0f;
-
-            float dot = Vector3.Dot(fromPlayer.normalized, moveDir.normalized);
-            bool showFront = dot < 0f;
-            animator.SetBool("IsFront", showFront);
+            Vector3 toPlayer = player.position - transform.position;
+            toPlayer.y = 0f;
+            animator.SetBool("IsFront", Vector3.Dot(toPlayer, currentDir) > 0f);
         }
+    }
+
+    void LateUpdate()
+    {
+        Camera camera = Camera.main;
+        if (animator != null && camera != null)
+            animator.transform.rotation = camera.transform.rotation;
     }
 
     public void HearNoise(Vector3 noisePosition)
     {
-        if (state == EnemyState.Chase) return;
+        if (!isActiveAndEnabled || state == EnemyState.Chase) return;
 
-        hasNoiseTarget = true;
-        noiseTarget = noisePosition;
-
-        if (state == EnemyState.Patrol)
-        {
-            state = EnemyState.Suspicious;
-            lastKnownPosition = noisePosition;
-            stateTimer = 3f;
-        }
-        else if (state == EnemyState.Search)
-        {
-            state = EnemyState.Suspicious;
-            lastKnownPosition = noisePosition;
-            stateTimer = 3f;
-        }
+        state = EnemyState.Suspicious;
+        lastKnownPosition = noisePosition;
+        stateTimer = 3f;
     }
 
     bool CanSeePlayer(out Vector3 seenPos)
@@ -158,8 +135,7 @@ public class EnemyAI : MonoBehaviour
         float dist = toPlayer.magnitude;
         if (dist > viewDistance) return false;
 
-        Vector3 forward = currentDir.sqrMagnitude > 0.01f ? currentDir : transform.forward;
-        float angle = Vector3.Angle(forward, toPlayer.normalized);
+        float angle = Vector3.Angle(currentDir, toPlayer.normalized);
         if (angle > viewAngle) return false;
 
         if (Physics.Raycast(eyePos, toPlayer.normalized, out RaycastHit hit, dist, obstacleMask))
@@ -173,33 +149,28 @@ public class EnemyAI : MonoBehaviour
 
     bool CanHearPlayer()
     {
-        bool running = Input.GetKey(KeyCode.LeftShift);
-        if (!running) return false;
-
-        float dist = Vector3.Distance(transform.position, player.position);
-        return dist < hearDistance * 1.8f;
+        return playerController != null && playerController.IsRunning
+            && Vector3.Distance(transform.position, player.position) < hearDistance * 1.8f;
     }
 
     void Patrol()
     {
         if (patrolPoints == null || patrolPoints.Length == 0) return;
 
-        Vector3 target = patrolPoints[patrolIndex].position;
-        if (Vector3.Distance(
-            new Vector3(transform.position.x, 0, transform.position.z),
-            new Vector3(target.x, 0, target.z)) < 1.5f)
+        Transform target = patrolPoints[patrolIndex];
+        if (target == null || MoveTo(target.position, patrolSpeed, 1.5f))
         {
             patrolIndex = (patrolIndex + 1) % patrolPoints.Length;
         }
 
-        MoveTo(target, patrolSpeed);
     }
 
-    void MoveTo(Vector3 target, float speed)
+    bool MoveTo(Vector3 target, float speed, float arrivalDistance)
     {
         Vector3 dir = target - transform.position;
         dir.y = 0f;
-        if (dir.magnitude < stopDistance) return;
+        float distance = dir.magnitude;
+        if (distance <= arrivalDistance) return true;
 
         Vector3 desired = dir.normalized;
 
@@ -214,16 +185,12 @@ public class EnemyAI : MonoBehaviour
 
             if (!leftBlocked) desired = left;
             else if (!rightBlocked) desired = right;
+            else return false;
         }
 
         currentDir = Vector3.Slerp(currentDir, desired, turnSpeed * Time.deltaTime);
-        transform.position += currentDir * speed * Time.deltaTime;
+        transform.position += currentDir.normalized * Mathf.Min(speed * Time.deltaTime, distance);
 
-        if (Camera.main != null)
-        {
-            transform.LookAt(transform.position + Camera.main.transform.rotation * Vector3.forward,
-                             Camera.main.transform.rotation * Vector3.up);
-            transform.Rotate(0, 180, 0, Space.Self);
-        }
+        return false;
     }
 }
