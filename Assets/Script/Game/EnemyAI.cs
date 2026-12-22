@@ -34,16 +34,11 @@ public class EnemyAI : MonoBehaviour
     public float wanderRadius = 6f;
 
     [Header("Ползание (Crawl)")]
-    public float standHeight = 2.0f;
     public float crawlHeight = 0.8f;
-    public float gapCheckDistance = 2.5f;
     public LayerMask gapMask = 1;
     public float crawlSpeed = 1.5f;
     public string crawlBoolParam = "IsCrawling";
     public float crawlMemoryDuration = 15f;
-    public float crawlProbeRadius = 0.25f;
-    [Tooltip("Дистанция до игрока, с которой враг начинает ползти, если игрок присел")]
-    public float crawlTriggerDistance = 6f;
 
     private EnemyState state;
     private NavMeshAgent agent;
@@ -74,9 +69,18 @@ public class EnemyAI : MonoBehaviour
     private float nextItemScan;
 
     private bool isCrawling;
-    private float nextGapCheck;
-    private bool playerCrawlSeen;
-    private float crawlPermissionUntil;
+    private CapsuleCollider body;
+    private float standingBodyHeight;
+    private Vector3 standingBodyCenter;
+    private VentPassage[] vents;
+    private Vector3 ventEntrance;
+    private Vector3 ventExit;
+    private float ventUntil;
+    private Vector3 crawlStart;
+    private Vector3 crawlDestination;
+    private SpriteRenderer spriteRenderer;
+    private Vector3 standingSpriteScale;
+    private Vector3 standingSpritePosition;
 
     public EnemyState CurrentState => state;
     public bool IsCrawling => isCrawling;
@@ -90,8 +94,20 @@ public class EnemyAI : MonoBehaviour
         roomItems = FindObjectsByType<ItemPickup>();
         agent = GetComponent<NavMeshAgent>();
         agent.updateRotation = false;
-        if (TryGetComponent(out CapsuleCollider body))
+        body = GetComponent<CapsuleCollider>();
+        if (body != null)
+        {
             agent.radius = body.radius;
+            standingBodyHeight = body.height;
+            standingBodyCenter = body.center;
+        }
+        vents = FindObjectsByType<VentPassage>();
+        if (animator != null)
+        {
+            spriteRenderer = animator.GetComponent<SpriteRenderer>();
+            standingSpriteScale = animator.transform.localScale;
+            standingSpritePosition = animator.transform.localPosition;
+        }
         path = new NavMeshPath();
 
         Vector3 spawn = transform.position;
@@ -117,7 +133,7 @@ public class EnemyAI : MonoBehaviour
 
     private void Update()
     {
-        if (!agent.enabled)
+        if (isCrawling)
         {
             UpdateManualCrawl();
             UpdateAnimator();
@@ -135,15 +151,10 @@ public class EnemyAI : MonoBehaviour
             else if (Time.time - lastSightTime > .6f)
                 observedDirection = Vector3.zero;
 
+            ObserveVent(movement);
             lastKnownPosition = player.position;
             lastSightTime = Time.time;
             playerTrailUntil = Time.time + 6f;
-
-            if (playerController != null && playerController.IsCrouching)
-            {
-                playerCrawlSeen = true;
-                crawlPermissionUntil = Time.time + crawlMemoryDuration;
-            }
 
             EnterState(EnemyState.Chase);
         }
@@ -158,9 +169,12 @@ public class EnemyAI : MonoBehaviour
             ReactToNoise(player.position, true);
         }
 
-        if (playerCrawlSeen && Time.time > crawlPermissionUntil
-            && state != EnemyState.Chase && state != EnemyState.Search)
-            playerCrawlSeen = false;
+        if (ApproachVent())
+        {
+            if (!isCrawling) Face(agent.desiredVelocity);
+            UpdateAnimator();
+            return;
+        }
 
         switch (state)
         {
@@ -187,8 +201,6 @@ public class EnemyAI : MonoBehaviour
                 break;
         }
 
-        UpdateCrawl();
-
         Vector3 heading = agent.velocity;
         if (heading.sqrMagnitude < .04f)
             heading = agent.desiredVelocity;
@@ -208,122 +220,103 @@ public class EnemyAI : MonoBehaviour
         Vector3 toPlayer = player.position - transform.position;
         toPlayer.y = 0f;
         animator.SetBool("IsFront", Vector3.Dot(toPlayer, transform.forward) > 0f);
-        float baseSpeed = isCrawling ? crawlSpeed : patrolSpeed;
-        animator.speed = Mathf.Clamp(agent.velocity.magnitude / Mathf.Max(.1f, baseSpeed), 0f, 1.8f);
+        float speed = agent.enabled && agent.isOnNavMesh ? agent.velocity.magnitude / Mathf.Max(.1f, patrolSpeed) : 0f;
+        bool leavingCrawl = animator.GetCurrentAnimatorStateInfo(0).IsName("FatherClimb");
+        animator.speed = isCrawling || leavingCrawl || animator.IsInTransition(0)
+            ? 1f : Mathf.Clamp(speed, 0f, 1.8f);
+    }
+
+    private void ObserveVent(Vector3 movement)
+    {
+        if (playerController == null || !playerController.IsCrouching) return;
+
+        foreach (VentPassage vent in vents)
+        {
+            if (!vent.isActiveAndEnabled || !vent.TryObserveEntry(transform.position,
+                playerController.FeetPosition, movement, out Vector3 entrance, out Vector3 exit))
+                continue;
+
+            ventEntrance = entrance;
+            ventExit = exit;
+            ventUntil = Time.time + crawlMemoryDuration;
+            return;
+        }
+    }
+
+    private bool ApproachVent()
+    {
+        if (Time.time >= ventUntil) return false;
+
+        if (!Reached(ventEntrance, .2f))
+        {
+            if (Time.time < nextDecision) return true;
+            nextDecision = Time.time + .2f;
+            if (TryGoTo(ventEntrance, chaseSpeed, .04f)) return true;
+            ventUntil = 0f;
+            return false;
+        }
+
+        ventUntil = 0f;
+        Vector3 direction = (ventExit - ventEntrance).normalized;
+        if (!NavMesh.SamplePosition(ventExit, out NavMeshHit exit, .35f, agent.areaMask)
+            || Vector3.Dot(exit.position - ventExit, direction) < -.15f
+            || CrawlBlocked(transform.position, exit.position))
+            return false;
+
+        crawlStart = transform.position;
+        crawlDestination = exit.position;
+        isCrawling = true;
+        if (body != null)
+        {
+            body.height = crawlHeight;
+            body.center = new Vector3(standingBodyCenter.x, crawlHeight * .5f, standingBodyCenter.z);
+        }
+        agent.ResetPath();
+        agent.enabled = false;
+        animator?.SetBool(crawlBoolParam, true);
+        return true;
+    }
+
+    private bool CrawlBlocked(Vector3 from, Vector3 to)
+    {
+        Vector3 travel = to - from;
+        float radius = body != null ? Mathf.Min(body.radius, crawlHeight * .5f) : .3f;
+        Vector3 bottom = from + Vector3.up * (radius + .02f);
+        Vector3 top = from + Vector3.up * (crawlHeight - radius + .02f);
+        return travel.sqrMagnitude > .000001f && Physics.CapsuleCast(bottom, top, radius, travel.normalized,
+            travel.magnitude, gapMask, QueryTriggerInteraction.Ignore);
     }
 
     private void UpdateManualCrawl()
     {
-        if (player == null) { StopCrawling(); return; }
-
-        Vector3 toPlayer = player.position - transform.position;
-        toPlayer.y = 0f;
-        float dist = toPlayer.magnitude;
-
-        // Направление к игроку; если он близко — вперёд
-        Vector3 dir = dist > 0.1f ? toPlayer.normalized : transform.forward;
-        transform.rotation = Quaternion.Slerp(transform.rotation,
-            Quaternion.LookRotation(dir), turnSpeed * Time.deltaTime);
-
-        // Если игрок далеко или поднялся — выходим из ползания
-        if (dist > viewDistance || (playerController != null && !playerController.IsCrouching))
+        Face(crawlDestination - transform.position);
+        Vector3 next = Vector3.MoveTowards(transform.position, crawlDestination, crawlSpeed * Time.deltaTime);
+        if (CrawlBlocked(transform.position, next))
         {
-            StopCrawling();
+            crawlDestination = crawlStart;
             return;
         }
 
-        // Двигаемся к игроку, если впереди свободно на уровне ползания
-        bool blocked = Physics.SphereCast(
-            transform.position + Vector3.up * (crawlHeight * 0.5f),
-            crawlProbeRadius,
-            dir,
-            out RaycastHit hit,
-            0.6f,
-            gapMask,
-            QueryTriggerInteraction.Ignore);
+        transform.position = next;
+        if ((next - crawlDestination).sqrMagnitude > .000001f) return;
 
-        if (!blocked)
-            transform.position += dir * crawlSpeed * Time.deltaTime;
-
-        // Если над головой свободно на полной высоте — выходим
-        bool ceiling = Physics.Raycast(
-            transform.position + Vector3.up * 0.1f,
-            Vector3.up,
-            standHeight,
-            gapMask,
-            QueryTriggerInteraction.Ignore);
-
-        if (!ceiling)
-            StopCrawling();
-    }
-
-    private void UpdateCrawl()
-    {
-        if (Time.time < nextGapCheck) return;
-        nextGapCheck = Time.time + 0.15f;
-
-        if (!playerCrawlSeen)
-        {
-            if (isCrawling) StopCrawling();
-            return;
-        }
-
-        bool shouldCrawl = DetectLowGap();
-        if (shouldCrawl == isCrawling) return;
-
-        if (shouldCrawl) StartCrawling();
-        else StopCrawling();
-    }
-
-    private bool DetectLowGap()
-    {
-        if (player == null) return false;
-
-        float distToPlayer = Vector3.Distance(transform.position, player.position);
-        if (distToPlayer > crawlTriggerDistance) return false;
-
-        Vector3 origin = transform.position + Vector3.up * 0.1f;
-        Vector3 forward = transform.forward;
-
-        bool blockedHigh = Physics.Raycast(
-            origin + Vector3.up * crawlHeight,
-            forward,
-            out RaycastHit highHit,
-            gapCheckDistance,
-            gapMask,
-            QueryTriggerInteraction.Ignore);
-
-        bool blockedLow = Physics.SphereCast(
-            origin + Vector3.up * (crawlHeight * 0.5f),
-            crawlProbeRadius,
-            forward,
-            out RaycastHit lowHit,
-            gapCheckDistance,
-            gapMask,
-            QueryTriggerInteraction.Ignore);
-
-        return blockedHigh && !blockedLow;
-    }
-
-    private void StartCrawling()
-    {
-        isCrawling = true;
-        if (animator != null && !string.IsNullOrEmpty(crawlBoolParam))
-            animator.SetBool(crawlBoolParam, true);
-        agent.enabled = false;
-    }
-
-    private void StopCrawling()
-    {
         isCrawling = false;
-        if (animator != null && !string.IsNullOrEmpty(crawlBoolParam))
-            animator.SetBool(crawlBoolParam, false);
-        if (!agent.enabled)
+        if (body != null)
         {
-            agent.enabled = true;
-            if (NavMesh.SamplePosition(transform.position, out NavMeshHit hit, 2f, agent.areaMask))
-                agent.Warp(hit.position);
+            body.height = standingBodyHeight;
+            body.center = standingBodyCenter;
         }
+        animator?.SetBool(crawlBoolParam, false);
+        agent.enabled = true;
+        if (!agent.isOnNavMesh) return;
+
+        lastKnownPosition = transform.position;
+        observedDirection = (crawlDestination - crawlStart).normalized;
+        bool alreadySearching = state == EnemyState.Search;
+        EnterState(EnemyState.Search, 15f);
+        if (alreadySearching)
+            ResetSearch();
+        nextDecision = 0f;
     }
 
     private void LateUpdate()
@@ -335,6 +328,20 @@ public class EnemyAI : MonoBehaviour
         forward.y = 0f;
         if (forward.sqrMagnitude > .01f)
             animator.transform.rotation = Quaternion.LookRotation(forward);
+
+        if (spriteRenderer == null || spriteRenderer.sprite == null) return;
+
+        animator.transform.localScale = standingSpriteScale;
+        animator.transform.localPosition = standingSpritePosition;
+        if (!animator.GetCurrentAnimatorStateInfo(0).IsName("FatherClimb")) return;
+
+        Bounds bounds = spriteRenderer.sprite.bounds;
+        Vector3 scale = standingSpriteScale;
+        scale.y = Mathf.Min(scale.y, crawlHeight / bounds.size.y);
+        animator.transform.localScale = scale;
+        Vector3 position = standingSpritePosition;
+        position.y = -bounds.min.y * scale.y;
+        animator.transform.localPosition = position;
     }
 
     private void OnDisable()
@@ -388,6 +395,9 @@ public class EnemyAI : MonoBehaviour
         if (player == null || !player.gameObject.activeInHierarchy) return false;
 
         float angle = Time.time - lastSightTime <= .6f ? viewAngle + 30f : viewAngle;
+        if (playerController != null && playerController.IsCrouching
+            && CanSee(playerController.FeetPosition + Vector3.up * .9f, angle))
+            return true;
         return CanSee(player.position + Vector3.up * .5f, angle) || CanSee(player.position, angle);
     }
 
@@ -417,13 +427,16 @@ public class EnemyAI : MonoBehaviour
         if (next == EnemyState.Chase)
             chaseBurstUntil = Time.time + .8f;
         if (next == EnemyState.Search)
-        {
-            searchDestination = lastKnownPosition;
-            searchDirection = observedDirection.sqrMagnitude > .01f ? observedDirection : transform.forward;
-            checkedSearchPoints.Clear();
-            checkedSearchPoints.Add(lastKnownPosition);
-            lookUntil = 0f;
-        }
+            ResetSearch();
+    }
+
+    private void ResetSearch()
+    {
+        searchDestination = lastKnownPosition;
+        searchDirection = observedDirection.sqrMagnitude > .01f ? observedDirection : transform.forward;
+        checkedSearchPoints.Clear();
+        checkedSearchPoints.Add(lastKnownPosition);
+        lookUntil = 0f;
     }
 
     private bool Arrived => agent.enabled && agent.hasPath && !agent.pathPending
@@ -431,11 +444,11 @@ public class EnemyAI : MonoBehaviour
 
     private bool TryGoTo(Vector3 target, float speed, float stoppingDistance)
     {
-        if (!agent.enabled) return false;
+        if (!agent.enabled || !agent.isOnNavMesh) return false;
         if (!NavMesh.SamplePosition(target, out NavMeshHit hit, 1.5f, agent.areaMask))
             return false;
 
-        agent.speed = isCrawling ? crawlSpeed : speed;
+        agent.speed = speed;
         agent.stoppingDistance = stoppingDistance;
         if (agent.hasPath && !agent.isPathStale && agent.pathStatus == NavMeshPathStatus.PathComplete
             && (agent.destination - hit.position).sqrMagnitude < .04f)

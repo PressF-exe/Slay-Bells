@@ -1355,17 +1355,13 @@ MonoBehaviour:
   turnSpeed: 5
   stopDistance: 2
   wanderRadius: 6
-  standHeight: 2
-  crawlHeight: 0.8
-  gapCheckDistance: 2.5
+  crawlHeight: 1.25
   gapMask:
     serializedVersion: 2
     m_Bits: 1
   crawlSpeed: 1.5
   crawlBoolParam: IsCrawling
   crawlMemoryDuration: 12
-  crawlProbeRadius: 0.25
-  crawlTriggerDistance: 6
 --- !u!136 &1360123285
 CapsuleCollider:
   m_ObjectHideFlags: 0
@@ -3205,6 +3201,52 @@ MonoBehaviour:
   noiseRadius: 8
   noiseInterval: 0.5
   minSpeedToNoise: 0.5
+--- !u!1 &1467000031
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1467000032}
+  - component: {fileID: 1467000033}
+  m_Layer: 0
+  m_Name: West Vent Passage
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1467000032
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1467000031}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0.7071068, z: 0, w: 0.7071068}
+  m_LocalPosition: {x: -3.58, y: 0.25, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 90, z: 0}
+--- !u!114 &1467000033
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1467000031}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 177842136a434f91890a048c78403068, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::VentPassage
+  halfLength: 1.15
+  halfWidth: 6
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -3223,3 +3265,4 @@ SceneRoots:
   - {fileID: 1360123286}
   - {fileID: 1394705917}
   - {fileID: 2011005472}
+  - {fileID: 1467000032}
