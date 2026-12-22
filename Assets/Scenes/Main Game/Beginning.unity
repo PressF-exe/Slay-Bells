@@ -493,8 +493,8 @@ Transform:
   m_GameObject: {fileID: 227129240}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: 0.70980835, w: 0.70439494}
-  m_LocalPosition: {x: -3.57, y: 3.4, z: -0}
-  m_LocalScale: {x: 8, y: 0.5, z: 14}
+  m_LocalPosition: {x: -3.5789, y: 4.5572, z: -0}
+  m_LocalScale: {x: 5.6856, y: 0.5, z: 14}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
@@ -1052,8 +1052,8 @@ Transform:
   m_GameObject: {fileID: 748933253}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 1.916, y: 0, z: 0}
-  m_LocalScale: {x: 11.167177, y: 0.5, z: 14}
+  m_LocalPosition: {x: -0.0502, y: 0, z: 0}
+  m_LocalScale: {x: 100, y: 0.5, z: 100}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
@@ -1355,6 +1355,17 @@ MonoBehaviour:
   turnSpeed: 5
   stopDistance: 2
   wanderRadius: 6
+  standHeight: 2
+  crawlHeight: 0.8
+  gapCheckDistance: 2.5
+  gapMask:
+    serializedVersion: 2
+    m_Bits: 1
+  crawlSpeed: 1.5
+  crawlBoolParam: IsCrawling
+  crawlMemoryDuration: 12
+  crawlProbeRadius: 0.25
+  crawlTriggerDistance: 6
 --- !u!136 &1360123285
 CapsuleCollider:
   m_ObjectHideFlags: 0
@@ -2203,8 +2214,8 @@ Transform:
   m_GameObject: {fileID: 1729264241}
   serializedVersion: 2
   m_LocalRotation: {x: -0.49808082, y: -0.5019118, z: 0.5019118, w: 0.49808082}
-  m_LocalPosition: {x: 2.39, y: 3.4, z: 6.76}
-  m_LocalScale: {x: 8, y: 0.5, z: 14}
+  m_LocalPosition: {x: 2.3739, y: 5.4265, z: 6.76}
+  m_LocalScale: {x: 11.6272, y: 0.5, z: 14}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
@@ -2316,6 +2327,14 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PlayerController
   moveSpeed: 5
   runSpeed: 8
+  crouchSpeed: 2.5
+  crouchHeightMultiplier: 0.615
+  crouchTransitionSpeed: 8
+  crouchKey: 306
+  ceilingMask:
+    serializedVersion: 2
+    m_Bits: 1
+  cameraPivot: {fileID: 0}
 --- !u!143 &1844348555
 CharacterController:
   m_ObjectHideFlags: 0
@@ -2676,9 +2695,7 @@ MonoBehaviour:
   geometry:
     serializedVersion: 2
     m_Bits: 1
-  roomBounds:
-    m_Center: {x: 2, y: 3, z: 0}
-    m_Extent: {x: 8, y: 6, z: 9}
+  navigationRadius: 0.35
 --- !u!4 &2011005472
 Transform:
   m_ObjectHideFlags: 0

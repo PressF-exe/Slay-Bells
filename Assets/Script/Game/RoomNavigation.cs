@@ -48,6 +48,7 @@ public class RoomNavigation : MonoBehaviour
         sources.RemoveAll(source => source.component != null && source.component.gameObject.scene != gameObject.scene);
         var settings = NavMesh.GetSettingsByIndex(0);
         settings.agentRadius = navigationRadius;
+        // agentHeight не трогаем — оставляем стандартный (2.0), чтобы стены были непроходимы
         data = NavMeshBuilder.BuildNavMeshData(settings, sources, bounds, Vector3.zero, Quaternion.identity);
         if (data != null)
             instance = NavMesh.AddNavMeshData(data);
