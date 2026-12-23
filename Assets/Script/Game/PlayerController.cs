@@ -4,7 +4,7 @@ using UnityEngine;
 public class PlayerController : MonoBehaviour
 {
     public float moveSpeed = 5.0f;
-    public float runSpeed = 8.0f; // скорость при беге на Shift
+    public float runSpeed = 8.0f;
 
     [Header("Crouch (Приседание)")]
     [Tooltip("Скорость движения в приседе")]
@@ -23,6 +23,11 @@ public class PlayerController : MonoBehaviour
     [Tooltip("Объект-родитель камеры (тот, который вращает CameraController)")]
     public Transform cameraPivot;
 
+    [Header("Паника")]
+    [Tooltip("Минимальный множитель скорости при максимальной панике")]
+    [Range(0.1f, 1f)]
+    public float minPanicSpeedMultiplier = 0.55f;
+
     private CharacterController controller;
     private Vector3 spawnPosition;
     private float verticalSpeed;
@@ -34,9 +39,23 @@ public class PlayerController : MonoBehaviour
     private bool wantsToCrouch;
     private bool isCrouching;
 
+    private PlayerHealth health;
+
     public bool IsRunning { get; private set; }
     public bool IsCrouching => isCrouching;
-    public Vector3 FeetPosition => transform.position + controller.center - Vector3.up * (controller.height * .5f);
+
+    public Vector3 FeetPosition
+    {
+        get
+        {
+            if (controller == null)
+                controller = GetComponent<CharacterController>();
+            if (controller == null)
+                return transform.position;
+            return transform.position + controller.center
+                - Vector3.up * (controller.height * 0.5f);
+        }
+    }
 
     private void Start()
     {
@@ -48,11 +67,17 @@ public class PlayerController : MonoBehaviour
         standingHeight = controller.height;
         standingCenter = controller.center;
 
+        health = GetComponent<PlayerHealth>();
+
         if (cameraPivot == null)
         {
             var camCtrl = GetComponentInChildren<CameraController>();
+            if (camCtrl == null)
+                camCtrl = GetComponentInParent<CameraController>();
             if (camCtrl != null)
-                cameraPivot = camCtrl.transform;
+                cameraPivot = camCtrl.transform.parent != null
+                    ? camCtrl.transform.parent
+                    : camCtrl.transform;
         }
 
         if (cameraPivot != null)
@@ -64,6 +89,8 @@ public class PlayerController : MonoBehaviour
 
     private void Update()
     {
+        if (health != null && health.IsDead) return;
+
         float horizontalInput = 0f;
         float verticalInput = 0f;
 
@@ -72,15 +99,16 @@ public class PlayerController : MonoBehaviour
         if (Input.GetKey(KeyCode.W)) verticalInput = 1f;
         if (Input.GetKey(KeyCode.S)) verticalInput = -1f;
 
-        // В приседе бег отключаем
         bool wantsRun = Input.GetKey(KeyCode.LeftShift) && !isCrouching;
 
-        UpdateCrouch(Input.GetKey(crouchKey), Time.deltaTime);
+        UpdateCrouch(Time.deltaTime);
         Move(new Vector2(horizontalInput, verticalInput), wantsRun, Time.deltaTime);
     }
 
-    private void UpdateCrouch(bool holdCrouch, float deltaTime)
+    private void UpdateCrouch(float deltaTime)
     {
+        bool holdCrouch = Input.GetKey(crouchKey);
+
         if (holdCrouch)
         {
             wantsToCrouch = true;
@@ -97,10 +125,18 @@ public class PlayerController : MonoBehaviour
             ? standingHeight * crouchHeightMultiplier
             : standingHeight;
 
-        float newHeight = Mathf.MoveTowards(controller.height, Mathf.Max(controller.radius * 2f, targetHeight),
-            crouchTransitionSpeed * deltaTime);
-        controller.height = newHeight;
-        controller.center = standingCenter - Vector3.up * ((standingHeight - newHeight) * .5f);
+        if (Mathf.Abs(controller.height - targetHeight) > 0.001f)
+        {
+            float newHeight = Mathf.MoveTowards(controller.height, targetHeight,
+                crouchTransitionSpeed * deltaTime);
+
+            float delta = controller.height - newHeight;
+            controller.height = newHeight;
+            controller.center = new Vector3(
+                standingCenter.x,
+                standingCenter.y - delta * 0.5f,
+                standingCenter.z);
+        }
 
         if (cameraPivot != null)
         {
@@ -113,11 +149,12 @@ public class PlayerController : MonoBehaviour
     private bool IsBlockedAbove()
     {
         float radius = controller.radius * 0.95f;
-        Vector3 feet = FeetPosition;
-        Vector3 top = feet + Vector3.up * (standingHeight - radius);
+        Vector3 bottom = transform.position + controller.center
+            - Vector3.up * (controller.height * 0.5f - radius);
+        Vector3 top = bottom + Vector3.up * (standingHeight - radius * 2f);
 
         return Physics.CheckCapsule(
-            feet + Vector3.up * (radius + controller.skinWidth),
+            bottom + Vector3.up * radius,
             top,
             radius,
             ceilingMask,
@@ -129,7 +166,13 @@ public class PlayerController : MonoBehaviour
         input = Vector2.ClampMagnitude(input, 1f);
         Vector3 direction = transform.forward * input.y + transform.right * input.x;
 
+        float panicSlow = health != null
+            ? Mathf.Lerp(1f, minPanicSpeedMultiplier, health.Panic)
+            : 1f;
+
         float speed = isCrouching ? crouchSpeed : (wantsToRun ? runSpeed : moveSpeed);
+        speed *= panicSlow;
+
         Vector3 velocity = direction * speed;
 
         verticalSpeed = controller.isGrounded ? -2f : verticalSpeed - 9.81f * deltaTime;

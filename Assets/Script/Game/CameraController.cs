@@ -14,7 +14,6 @@ public class CameraController : MonoBehaviour
 
     private void Update()
     {
-        // Получаем ввод от мыши
         float mouseX = Input.GetAxis("Mouse X");
         float mouseY = Input.GetAxis("Mouse Y");
 
