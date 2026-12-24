@@ -42,9 +42,11 @@ public class PanicScreen : MonoBehaviour
         float panic = PlayerHealth.Instance != null ? PlayerHealth.Instance.panic : 0f;
 
         if (hpFill != null && PlayerHealth.Instance != null)
+        {
             hpFill.fillAmount = PlayerHealth.Instance.maxHp > 0f
                 ? PlayerHealth.Instance.currentHp / PlayerHealth.Instance.maxHp
                 : 0f;
+        }
 
         if (vignetteImage != null)
         {

@@ -28,12 +28,43 @@ public class Inventory : MonoBehaviour
     public Animator useAnimator;
     public string useCookieTrigger = "Eat";
     public string useCocoaTrigger = "Drink";
+    public string useForkTrigger = "Fork";
+
+    [Header("Для врага (Screamer)")]
+    public float cupBuffMemorySeconds = 600f;
 
     private string[] items = new string[2];
     private Sprite[] itemSprites = new Sprite[2];
     private GameObject[] itemPrefabs = new GameObject[2];
     private int selectedSlot = 1;
     private bool isBusy = false;
+
+    private float lastCupUseTime = float.NegativeInfinity;
+    private float lastForkUseTime = float.NegativeInfinity;
+
+    private bool forkWindowOpen = false;
+
+    public bool UsedCupRecently => Time.time - lastCupUseTime <= cupBuffMemorySeconds;
+    public float TimeSinceForkUse => Time.time - lastForkUseTime;
+
+    public bool HasFork
+    {
+        get
+        {
+            for (int i = 0; i < items.Length; i++)
+            {
+                if (!string.IsNullOrEmpty(items[i]) &&
+                    (items[i].ToLower().Contains("fork") || items[i].ToLower().Contains("вилк")))
+                    return true;
+            }
+            return false;
+        }
+    }
+
+    public void SetForkWindow(bool open)
+    {
+        forkWindowOpen = open;
+    }
 
     void Awake()
     {
@@ -109,6 +140,14 @@ public class Inventory : MonoBehaviour
 
         string itemName = items[slot].ToLower();
 
+        bool isFork = itemName.Contains("fork") || itemName.Contains("вилк");
+
+        if (isFork && !forkWindowOpen)
+        {
+            Debug.Log("Вилку можно использовать только во время скримера!");
+            return;
+        }
+
         if (itemName.Contains("cookie") || itemName.Contains("печень"))
         {
             if (PlayerHealth.Instance != null)
@@ -118,10 +157,17 @@ public class Inventory : MonoBehaviour
         }
         else if (itemName.Contains("cocoa") || itemName.Contains("какао") || itemName.Contains("cup") || itemName.Contains("чашк"))
         {
+            lastCupUseTime = Time.time;
+
             if (PlayerHealth.Instance != null)
                 PlayerHealth.Instance.ApplyPanicSlow(0.5f, 30f);
 
             PlayUseAnimation(useCocoaTrigger);
+        }
+        else if (isFork)
+        {
+            lastForkUseTime = Time.time;
+            PlayUseAnimation(useForkTrigger);
         }
         else
         {
@@ -178,6 +224,7 @@ public class Inventory : MonoBehaviour
 
         if (itemObject != null && itemObject.TryGetComponent(out ItemPickup pickup) && !pickup.TryReserve())
             return false;
+
         StartCoroutine(TakeItemCoroutine(slot, itemName, sprite, itemObject));
         return true;
     }
@@ -200,7 +247,6 @@ public class Inventory : MonoBehaviour
         }
 
         UpdateSelector();
-
         yield return new WaitForSeconds(takeAnimDuration);
 
         items[slot] = itemName;
@@ -224,7 +270,6 @@ public class Inventory : MonoBehaviour
         {
             NoiseSource noise = itemObject.GetComponent<NoiseSource>();
             if (noise != null) noise.enabled = false;
-
             itemObject.SetActive(false);
         }
 
@@ -242,9 +287,7 @@ public class Inventory : MonoBehaviour
         if (isBusy) return;
 
         int slot = selectedSlot;
-
-        if (string.IsNullOrEmpty(items[slot]))
-            return;
+        if (string.IsNullOrEmpty(items[slot])) return;
 
         if (itemPrefabs[slot] != null)
         {
@@ -253,12 +296,12 @@ public class Inventory : MonoBehaviour
             if (player != null && Physics.SphereCast(player.position, .4f, player.forward, out RaycastHit wall,
                 dropDistance, LayerMask.GetMask("Default"), QueryTriggerInteraction.Ignore))
                 distance = Mathf.Max(0f, wall.distance - .05f);
-            Vector3 pos = player != null
-                ? player.position + player.forward * distance
-                : Vector3.zero;
+
+            Vector3 pos = player != null ? player.position + player.forward * distance : Vector3.zero;
 
             dropped.transform.position = pos;
             dropped.SetActive(true);
+
             if (dropped.TryGetComponent(out ItemPickup pickup))
                 pickup.ReleaseReservation();
 

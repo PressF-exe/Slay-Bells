@@ -18,7 +18,6 @@ public class PlayerHealth : MonoBehaviour
     public float dangerDistance = 10f;
 
     [Header("Баффы")]
-    [Tooltip("Множитель скорости роста паники (1 = обычная, 0.5 = на 50% медленнее)")]
     public float panicRiseMultiplier = 1f;
 
     public bool IsDead { get; private set; }
@@ -80,6 +79,19 @@ public class PlayerHealth : MonoBehaviour
         currentHp = Mathf.Max(0f, currentHp - amount);
         onDamaged?.Invoke();
         if (currentHp <= 0f) Die();
+    }
+
+    public void TakePercentDamage(float percent)
+    {
+        if (IsDead) return;
+        TakeDamage(maxHp * percent);
+    }
+
+    public void KillInstant()
+    {
+        if (IsDead) return;
+        currentHp = 0f;
+        Die();
     }
 
     private void Die()
