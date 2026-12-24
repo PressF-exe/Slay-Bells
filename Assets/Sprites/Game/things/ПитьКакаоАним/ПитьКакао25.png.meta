@@ -131,12 +131,12 @@ TextureImporter:
       name: "\u041F\u0438\u0442\u044C\u041A\u0430\u043A\u0430\u043E25_0"
       rect:
         serializedVersion: 2
-        x: 0
+        x: 222
         y: 0
-        width: 320
-        height: 180
+        width: 98
+        height: 71
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
@@ -153,7 +153,7 @@ TextureImporter:
     customData: 
     physicsShape: []
     bones: []
-    spriteID: 
+    spriteID: 31177ab5ddbce714287e4064d53e4e36
     internalID: 0
     vertices: []
     indices: 
@@ -161,7 +161,9 @@ TextureImporter:
     weights: []
     secondaryTextures: []
     spriteCustomMetadata:
-      entries: []
+      entries:
+      - key: SpriteEditor.SliceSettings
+        value: '{"sliceOnImport":false,"gridCellCount":{"x":1.0,"y":1.0},"gridSpriteSize":{"x":64.0,"y":64.0},"gridSpriteOffset":{"x":0.0,"y":0.0},"gridSpritePadding":{"x":0.0,"y":0.0},"pivot":{"x":0.5,"y":0.5},"pivotPixels":{"x":0.0,"y":0.0},"autoSlicingMethod":0,"spriteAlignment":0,"pivotUnitMode":0,"slicingType":0,"keepEmptyRects":false,"isAlternate":false}'
     nameFileIdTable:
       "\u041F\u0438\u0442\u044C\u041A\u0430\u043A\u0430\u043E25_0": 3035853506487895442
   mipmapLimitGroupName: 

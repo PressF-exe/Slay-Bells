@@ -6,6 +6,7 @@ public class PanicScreen : MonoBehaviour
     [Header("UI")]
     public Image vignetteImage;
     public Image heartbeatImage;
+    public Image hpFill;
 
     [Header("Настройки")]
     public float maxAlpha = 0.65f;
@@ -20,7 +21,6 @@ public class PanicScreen : MonoBehaviour
     {
         if (vignetteImage == null)
             vignetteImage = GetComponent<Image>();
-
         if (vignetteImage != null)
         {
             Color c = vignetteImage.color;
@@ -41,7 +41,11 @@ public class PanicScreen : MonoBehaviour
     {
         float panic = PlayerHealth.Instance != null ? PlayerHealth.Instance.panic : 0f;
 
-        // Затемнение по краям
+        if (hpFill != null && PlayerHealth.Instance != null)
+            hpFill.fillAmount = PlayerHealth.Instance.maxHp > 0f
+                ? PlayerHealth.Instance.currentHp / PlayerHealth.Instance.maxHp
+                : 0f;
+
         if (vignetteImage != null)
         {
             Color c = vignetteImage.color;
@@ -55,7 +59,6 @@ public class PanicScreen : MonoBehaviour
             pulseTime += Time.deltaTime * speed;
 
             float wave = 0.5f + 0.5f * Mathf.Sin(pulseTime * Mathf.PI * 2f);
-
             float amplitude = Mathf.Lerp(0.05f, maxHeartScale - minHeartScale, panic);
             float scale = minHeartScale + wave * amplitude;
 

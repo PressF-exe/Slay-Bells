@@ -22,6 +22,13 @@ public class Inventory : MonoBehaviour
     public float dropDistance = 1.5f;
     public float dropForce = 2f;
 
+    [Header("Использование")]
+    public KeyCode useKey = KeyCode.E;
+    public float useAnimDuration = 1.2f;
+    public Animator useAnimator;
+    public string useCookieTrigger = "Eat";
+    public string useCocoaTrigger = "Drink";
+
     private string[] items = new string[2];
     private Sprite[] itemSprites = new Sprite[2];
     private GameObject[] itemPrefabs = new GameObject[2];
@@ -88,6 +95,74 @@ public class Inventory : MonoBehaviour
 
         if (Input.GetKeyDown(KeyCode.G))
             DropSelected();
+
+        if (Input.GetKeyDown(useKey))
+            UseSelected();
+    }
+
+    void UseSelected()
+    {
+        if (isBusy) return;
+
+        int slot = selectedSlot;
+        if (string.IsNullOrEmpty(items[slot])) return;
+
+        string itemName = items[slot].ToLower();
+
+        if (itemName.Contains("cookie") || itemName.Contains("печень"))
+        {
+            if (PlayerHealth.Instance != null)
+                PlayerHealth.Instance.HealPercent(0.2f);
+
+            PlayUseAnimation(useCookieTrigger);
+        }
+        else if (itemName.Contains("cocoa") || itemName.Contains("какао") || itemName.Contains("cup") || itemName.Contains("чашк"))
+        {
+            if (PlayerHealth.Instance != null)
+                PlayerHealth.Instance.ApplyPanicSlow(0.5f, 30f);
+
+            PlayUseAnimation(useCocoaTrigger);
+        }
+        else
+        {
+            return;
+        }
+
+        StartCoroutine(ConsumeItem(slot));
+    }
+
+    void PlayUseAnimation(string trigger)
+    {
+        Animator target = useAnimator != null ? useAnimator : (selectedSlot == 1 ? rightHandAnimator : leftHandAnimator);
+        if (target != null && !string.IsNullOrEmpty(trigger))
+        {
+            target.ResetTrigger(trigger);
+            target.SetTrigger(trigger);
+        }
+    }
+
+    IEnumerator ConsumeItem(int slot)
+    {
+        isBusy = true;
+        yield return new WaitForSeconds(useAnimDuration);
+
+        items[slot] = "";
+        itemSprites[slot] = null;
+        itemPrefabs[slot] = null;
+
+        if (slot == 1)
+        {
+            iconRight.sprite = null;
+            iconRight.color = new Color(1, 1, 1, 0);
+        }
+        else
+        {
+            iconLeft.sprite = null;
+            iconLeft.color = new Color(1, 1, 1, 0);
+        }
+
+        isBusy = false;
+        UpdateSelector();
     }
 
     public bool TryAddItem(string itemName, Sprite sprite, GameObject itemObject)
