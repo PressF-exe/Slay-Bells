@@ -43,6 +43,7 @@ public class Inventory : MonoBehaviour
     private float lastForkUseTime = float.NegativeInfinity;
 
     private bool forkWindowOpen = false;
+    private bool gunEquipped = false;
 
     public bool UsedCupRecently => Time.time - lastCupUseTime <= cupBuffMemorySeconds;
     public float TimeSinceForkUse => Time.time - lastForkUseTime;
@@ -65,6 +66,8 @@ public class Inventory : MonoBehaviour
     {
         forkWindowOpen = open;
     }
+
+    public bool IsGunEquipped => gunEquipped;
 
     void Awake()
     {
@@ -124,11 +127,96 @@ public class Inventory : MonoBehaviour
             UpdateSelector();
         }
 
-        if (Input.GetKeyDown(KeyCode.G))
+        if (Input.GetKeyDown(KeyCode.G) && !gunEquipped)
             DropSelected();
 
-        if (Input.GetKeyDown(useKey))
+        if (Input.GetKeyDown(useKey) && !gunEquipped)
             UseSelected();
+    }
+
+    public void SetGunEquipped(Sprite gunSprite)
+    {
+        gunEquipped = true;
+
+        items[0] = "";
+        items[1] = "Gun";
+        itemSprites[0] = null;
+        itemSprites[1] = gunSprite;
+        itemPrefabs[0] = null;
+        itemPrefabs[1] = null;
+
+        if (iconLeft != null)
+        {
+            iconLeft.sprite = null;
+            iconLeft.color = new Color(1, 1, 1, 0);
+        }
+
+        if (iconRight != null)
+        {
+            iconRight.sprite = gunSprite;
+            iconRight.color = Color.white;
+            iconRight.enabled = true;
+        }
+
+        selectedSlot = 1;
+        UpdateSelector();
+    }
+
+    public void ClearAll()
+    {
+        for (int slot = 0; slot < items.Length; slot++)
+        {
+            if (string.IsNullOrEmpty(items[slot])) continue;
+            if (itemPrefabs[slot] != null)
+            {
+                GameObject dropped = itemPrefabs[slot];
+                float distance = dropDistance;
+                if (player != null && Physics.SphereCast(player.position, .4f, player.forward, out RaycastHit wall,
+                    dropDistance, LayerMask.GetMask("Default"), QueryTriggerInteraction.Ignore))
+                    distance = Mathf.Max(0f, wall.distance - .05f);
+
+                Vector3 pos = player != null ? player.position + player.forward * distance : Vector3.zero;
+
+                dropped.transform.position = pos;
+                dropped.SetActive(true);
+
+                if (dropped.TryGetComponent(out ItemPickup pickup))
+                    pickup.ReleaseReservation();
+
+                Rigidbody rb = dropped.GetComponent<Rigidbody>();
+                if (rb != null)
+                {
+                    rb.isKinematic = false;
+                    rb.useGravity = true;
+                    rb.linearVelocity = Vector3.zero;
+                    rb.angularVelocity = Vector3.zero;
+
+                    if (player != null)
+                        rb.AddForce(player.forward * dropForce, ForceMode.Impulse);
+                }
+
+                NoiseSource noise = dropped.GetComponent<NoiseSource>();
+                if (noise != null) noise.OnThrown();
+            }
+
+            items[slot] = "";
+            itemSprites[slot] = null;
+            itemPrefabs[slot] = null;
+        }
+
+        if (iconLeft != null)
+        {
+            iconLeft.sprite = null;
+            iconLeft.color = new Color(1, 1, 1, 0);
+        }
+
+        if (iconRight != null)
+        {
+            iconRight.sprite = null;
+            iconRight.color = new Color(1, 1, 1, 0);
+        }
+
+        UpdateSelector();
     }
 
     void UseSelected()
@@ -139,7 +227,6 @@ public class Inventory : MonoBehaviour
         if (string.IsNullOrEmpty(items[slot])) return;
 
         string itemName = items[slot].ToLower();
-
         bool isFork = itemName.Contains("fork") || itemName.Contains("вилк");
 
         if (isFork && !forkWindowOpen)
@@ -214,6 +301,7 @@ public class Inventory : MonoBehaviour
     public bool TryAddItem(string itemName, Sprite sprite, GameObject itemObject)
     {
         if (isBusy) return false;
+        if (gunEquipped) return false;
 
         int slot = string.IsNullOrEmpty(items[1]) ? 1 : 0;
         if (!string.IsNullOrEmpty(items[slot]))
@@ -285,6 +373,7 @@ public class Inventory : MonoBehaviour
     void DropSelected()
     {
         if (isBusy) return;
+        if (gunEquipped) return;
 
         int slot = selectedSlot;
         if (string.IsNullOrEmpty(items[slot])) return;
