@@ -156,6 +156,7 @@ public class Inventory : MonoBehaviour
             iconRight.sprite = gunSprite;
             iconRight.color = Color.white;
             iconRight.enabled = true;
+            iconRight.preserveAspect = true;
         }
 
         selectedSlot = 1;
@@ -426,6 +427,45 @@ public class Inventory : MonoBehaviour
         }
 
         UpdateSelector();
+    }
+
+    public bool HasItem(string itemName)
+    {
+        string lower = itemName.ToLower();
+        for (int i = 0; i < items.Length; i++)
+        {
+            if (!string.IsNullOrEmpty(items[i]) && items[i].ToLower().Contains(lower))
+                return true;
+        }
+        return false;
+    }
+
+    public void RemoveItem(string itemName)
+    {
+        string lower = itemName.ToLower();
+        for (int i = 0; i < items.Length; i++)
+        {
+            if (!string.IsNullOrEmpty(items[i]) && items[i].ToLower().Contains(lower))
+            {
+                items[i] = "";
+                itemSprites[i] = null;
+                itemPrefabs[i] = null;
+
+                if (i == 1 && iconRight != null)
+                {
+                    iconRight.sprite = null;
+                    iconRight.color = new Color(1, 1, 1, 0);
+                }
+                else if (i == 0 && iconLeft != null)
+                {
+                    iconLeft.sprite = null;
+                    iconLeft.color = new Color(1, 1, 1, 0);
+                }
+
+                UpdateSelector();
+                return;
+            }
+        }
     }
 
     void UpdateSelector()
