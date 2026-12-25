@@ -11,7 +11,7 @@ public class DoorLock : MonoBehaviour
     [Header("Настройки")]
     public float interactDistance = 2.5f;
     public KeyCode interactKey = KeyCode.E;
-    public string requiredItem = "key";
+    public string requiredItem = "Key";
 
     private bool opened;
 

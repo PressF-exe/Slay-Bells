@@ -1,6 +1,7 @@
 using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.SceneManagement;
 
 public class GunController : MonoBehaviour
 {
@@ -18,7 +19,6 @@ public class GunController : MonoBehaviour
 
     [Header("Прицел")]
     public Image crosshair;
-    [Tooltip("Запас в пикселях вокруг спрайта врага")]
     public float crosshairPadding = 20f;
 
     [Header("Стрельба")]
@@ -30,11 +30,12 @@ public class GunController : MonoBehaviour
     public string goBool = "IsWalking";
     public string shootTrigger = "GunShoot";
 
-    [Header("Затемнение / катсцена")]
+    [Header("Затемнение / сцена")]
     public Image fadeOverlay;
     public float fadeAlpha = 1f;
     public float fadeSpeed = 2f;
-    public UnityEngine.Events.UnityEvent onCutsceneStart;
+    [Tooltip("Имя сцены, которая загрузится после выстрела")]
+    public string nextSceneName = "Game";
 
     private bool hasGun;
     private float nextShootTime;
@@ -145,7 +146,7 @@ public class GunController : MonoBehaviour
         corners[3] = new Vector3(b.min.x, b.max.y, b.max.z);
         corners[4] = new Vector3(b.max.x, b.min.y, b.min.z);
         corners[5] = new Vector3(b.max.x, b.min.y, b.max.z);
-        corners[6] = new Vector3(b.max.x, b.max.y, b.min.z);
+        corners[6] = new Vector3(b.max.x, b.min.y, b.min.z);
         corners[7] = new Vector3(b.max.x, b.max.y, b.max.z);
 
         float minX = float.MaxValue, maxX = float.MinValue;
@@ -182,9 +183,7 @@ public class GunController : MonoBehaviour
             gunAnimator.SetTrigger(shootTrigger);
 
         if (IsCrosshairOnEnemy())
-        {
             StartCutscene();
-        }
     }
 
     private void StartCutscene()
@@ -220,6 +219,6 @@ public class GunController : MonoBehaviour
             enemy.gameObject.SetActive(false);
         }
 
-        onCutsceneStart?.Invoke();
+        SceneManager.LoadScene(nextSceneName);
     }
 }
