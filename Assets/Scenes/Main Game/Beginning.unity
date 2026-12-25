@@ -119,6 +119,55 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
+--- !u!1 &16022551
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 16022553}
+  - component: {fileID: 16022552}
+  m_Layer: 0
+  m_Name: Global Volume
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &16022552
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 16022551}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 172515602e62fb746b5d573b38a5fe58, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Core.Runtime::UnityEngine.Rendering.Volume
+  m_IsGlobal: 1
+  priority: 0
+  blendDistance: 0
+  weight: 0.943
+  sharedProfile: {fileID: 11400000, guid: 8fe296815b37f5c4db14c6018dd250b7, type: 2}
+--- !u!4 &16022553
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 16022551}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: 6.8971357, y: -1.1888154, z: -14.410052}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1844348552}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &74717738
 GameObject:
   m_ObjectHideFlags: 0
@@ -1027,7 +1076,7 @@ MonoBehaviour:
     m_Bits: 1
   m_VolumeTrigger: {fileID: 0}
   m_VolumeFrameworkUpdateModeOption: 2
-  m_RenderPostProcessing: 0
+  m_RenderPostProcessing: 1
   m_Antialiasing: 0
   m_AntialiasingQuality: 2
   m_StopNaN: 0
@@ -4309,55 +4358,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 1500245258}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &632952199
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 632952200}
-  - component: {fileID: 632952201}
-  m_Layer: 0
-  m_Name: Cutscene
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &632952200
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 632952199}
-  serializedVersion: 2
-  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 0, y: 1.77, z: 0.048}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!320 &632952201
-PlayableDirector:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 632952199}
-  m_Enabled: 1
-  serializedVersion: 3
-  m_PlayableAsset: {fileID: 0}
-  m_InitialState: 1
-  m_WrapMode: 2
-  m_DirectorUpdateMode: 1
-  m_InitialTime: 0
-  m_SceneBindings: []
-  m_ExposedReferences:
-    m_References: []
 --- !u!1 &634818550
 GameObject:
   m_ObjectHideFlags: 0
@@ -5298,6 +5298,10 @@ MonoBehaviour:
   - {fileID: -8247007103321731702, guid: 4515937cad8ef704eb9eb899cee004e1, type: 3}
   - {fileID: 8838362094395163390, guid: f2fd5da2dcf604741b049f1825ae432b, type: 3}
   - {fileID: 6592037239721246192, guid: bb0a8cb4f7031364bb868ba744ff963b, type: 3}
+  audioSource: {fileID: 0}
+  lowHpScreamClip: {fileID: 0}
+  forkScreamClip: {fileID: 0}
+  baffScreamClip: {fileID: 0}
   frameRate: 12
 --- !u!222 &682055526
 CanvasRenderer:
@@ -14217,6 +14221,7 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 208541441}
+  - {fileID: 16022553}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1844348554
@@ -14341,9 +14346,7 @@ MonoBehaviour:
   fadeOverlay: {fileID: 0}
   fadeAlpha: 1
   fadeSpeed: 2
-  onCutsceneStart:
-    m_PersistentCalls:
-      m_Calls: []
+  nextSceneName: Game
 --- !u!1 &1852279893
 GameObject:
   m_ObjectHideFlags: 0
@@ -17212,7 +17215,7 @@ Transform:
   m_GameObject: {fileID: 2105701105}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: -1226, y: -644, z: 1163}
+  m_LocalPosition: {x: -1226, y: -533, z: 1163}
   m_LocalScale: {x: 1000, y: 1000, z: 0}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -18058,7 +18061,6 @@ SceneRoots:
   - {fileID: 496660766}
   - {fileID: 1500245258}
   - {fileID: 1844348552}
-  - {fileID: 632952200}
   - {fileID: 1943927970}
   - {fileID: 476325560}
   - {fileID: 1492857457}
